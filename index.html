@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>¡Adivina Ya! — Comunidad</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    input, textarea, select { user-select: text; }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: radial-gradient(circle at top, #1e1b4b 0%, #090d16 75%);
+      color: #f8fafc;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+    h1, h2, h3, .font-display { font-family: 'Fredoka', sans-serif; }
+    .glass {
+      background: rgba(30, 41, 59, 0.55);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .card-glow {
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+    }
+    .card-glow:hover { transform: translateY(-4px); }
+    .card-glow:active { transform: scale(0.97); }
+    @keyframes popIn {
+      0% { transform: scale(0.82); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+    @keyframes pulseUrgent {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.12); color: #fda4af; }
+    }
+    .urgent-timer { animation: pulseUrgent 0.6s infinite; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-fuchsia-500 selection:text-white">
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full bg-slate-900/95 border border-white/15 text-sm font-semibold shadow-2xl opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2">
+    <span id="toast-icon">✨</span>
+    <span id="toast-msg">Listo</span>
+  </div>
+
+  <!-- ================= VISTA PRINCIPAL ================= -->
+  <div id="view-home" class="max-w-5xl mx-auto px-4 py-6 pb-20">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 text-fuchsia-300 text-xs font-bold uppercase tracking-wider mb-2">
+          <span id="live-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="live-status">Conectando...</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight bg-gradient-to-r from-amber-300 via-fuchsia-400 to-cyan-300 bg-clip-text text-transparent">
+          ¡Adivina Ya! Comunidad
+        </h1>
+        <p class="text-slate-400 text-sm mt-1">Ponte el teléfono en la frente o juega en pantalla. ¡Todos pueden crear y ampliar mazos!</p>
+      </div>
+
+      <!-- Duración -->
+      <div class="glass px-4 py-2.5 rounded-2xl flex items-center gap-3 self-start sm:self-center">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Tiempo:</span>
+        <div class="flex gap-1.5" id="duration-selector">
+          <button data-sec="60" class="dur-btn px-3 py-1 rounded-xl text-sm font-bold bg-fuchsia-600 text-white shadow">60s</button>
+          <button data-sec="90" class="dur-btn px-3 py-1 rounded-xl text-sm font-bold text-slate-300 hover:bg-white/10">90s</button>
+          <button data-sec="120" class="dur-btn px-3 py-1 rounded-xl text-sm font-bold text-slate-300 hover:bg-white/10">120s</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navegación -->
+    <nav class="flex flex-wrap gap-2 mb-6">
+      <button onclick="switchTab('play')" id="tab-play" class="nav-tab px-4 py-2.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-fuchsia-600 to-indigo-600 text-white shadow-lg shadow-fuchsia-950/50">
+        🎮 Jugar Ahora
+      </button>
+      <button onclick="switchTab('explore')" id="tab-explore" class="nav-tab px-4 py-2.5 rounded-2xl font-bold text-sm glass text-slate-300 hover:text-white">
+        ✏️ Explorar y Ampliar Mazos
+      </button>
+      <button onclick="switchTab('create')" id="tab-create" class="nav-tab px-4 py-2.5 rounded-2xl font-bold text-sm glass text-slate-300 hover:text-white">
+        ➕ Crear Nuevo Mazo
+      </button>
+    </nav>
+
+    <!-- TAB 1: JUGAR -->
+    <section id="section-play" class="space-y-5">
+      <div class="relative">
+        <input id="search-decks" type="text" placeholder="Buscar mazo por nombre, tema o autor..." class="w-full glass rounded-2xl px-4 py-3 pl-11 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-fuchsia-400" />
+        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+      </div>
+
+      <div id="decks-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- TAB 2: EXPLORAR Y ACTUALIZAR -->
+    <section id="section-explore" class="hidden space-y-5">
+      <div class="glass rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-bold text-white">Actualiza cualquier mazo en vivo</h2>
+          <p class="text-sm text-slate-400">Selecciona una categoría para ver sus palabras y agregar nuevas ideas para toda la comunidad.</p>
+        </div>
+        <select id="explore-deck-select" class="bg-slate-900/90 border border-white/15 rounded-2xl px-4 py-2.5 text-sm font-semibold text-white focus:outline-none focus:border-fuchsia-400"></select>
+      </div>
+
+      <div id="explore-deck-detail" class="glass rounded-3xl p-5 sm:p-6 space-y-5"></div>
+    </section>
+
+    <!-- TAB 3: CREAR MAZO -->
+    <section id="section-create" class="hidden">
+      <form id="create-deck-form" class="glass rounded-3xl p-6 max-w-2xl mx-auto space-y-5">
+        <div>
+          <h2 class="text-2xl font-bold text-white">Publicar un Mazo Comunitario</h2>
+          <p class="text-sm text-slate-400">Aparecerá al instante para cualquier persona que entre a la página.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Nombre del mazo *</label>
+            <input id="new-deck-title" required maxlength="36" placeholder="Ej. Comida Venezolana, Series 2000..." class="w-full bg-slate-900/80 border border-white/15 rounded-2xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-fuchsia-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Tu nombre o apodo (opcional)</label>
+            <input id="new-deck-author" maxlength="24" placeholder="Ej. Jesús" class="w-full bg-slate-900/80 border border-white/15 rounded-2xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-fuchsia-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Ícono</label>
+            <div id="emoji-picker" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Color de tarjeta</label>
+            <div id="color-picker" class="flex flex-wrap gap-2.5 items-center pt-1"></div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            Palabras o frases (una por línea o separadas por coma, mínimo 5) *
+          </label>
+          <textarea id="new-deck-words" required rows="6" placeholder="Arepa Reina Pepiada&#10;Simón Bolívar&#10;Salto Ángel&#10;Tequeños&#10;Chicha criolla" class="w-full bg-slate-900/80 border border-white/15 rounded-2xl p-4 text-sm text-white focus:outline-none focus:border-fuchsia-400"></textarea>
+        </div>
+
+        <button type="submit" id="btn-submit-deck" class="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-fuchsia-600 via-pink-600 to-amber-500 text-white shadow-xl hover:opacity-95 transition">
+          🚀 Publicar Mazo para Todos
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <!-- ================= PANTALLA DE CONTEO ================= -->
+  <div id="view-countdown" class="hidden fixed inset-0 z-40 bg-indigo-950 flex flex-col items-center justify-center p-6 text-center">
+    <p id="cd-deck-name" class="text-indigo-300 font-bold uppercase tracking-widest text-sm mb-3">Mazo</p>
+    <h2 class="text-2xl sm:text-3xl font-bold text-white mb-6">¡Coloca el teléfono en tu frente!</h2>
+    <div id="cd-number" class="font-display text-8xl sm:text-9xl font-bold text-amber-300 animate-pop">3</div>
+    <p class="text-slate-300 text-sm max-w-md mt-8">
+      Inclina hacia <span class="text-emerald-400 font-bold">ABAJO</span> si aciertas · Inclina hacia <span class="text-amber-400 font-bold">ARRIBA</span> para pasar
+      <br><span class="text-xs text-slate-400">(También puedes tocar izquierda/derecha de la pantalla o usar las flechas del teclado)</span>
+    </p>
+  </div>
+
+  <!-- ================= PANTALLA DE JUEGO ================= -->
+  <div id="view-game" class="hidden fixed inset-0 z-40 bg-slate-950 flex flex-col justify-between overflow-hidden">
+    <!-- Barra superior -->
+    <div class="relative z-20 flex items-center justify-between px-5 py-4 bg-black/30 backdrop-blur-md">
+      <button onclick="abortGame()" class="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200">
+        ✕ Salir
+      </button>
+      <div id="game-timer" class="font-display text-3xl sm:text-4xl font-bold text-white">60</div>
+      <div class="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-sm font-bold">
+        ✓ <span id="game-score">0</span>
+      </div>
+    </div>
+
+    <!-- Zonas táctiles invisibles -->
+    <div class="absolute inset-0 z-10 grid grid-cols-2">
+      <button onclick="handleAction('pass')" aria-label="Pasar" class="w-full h-full focus:outline-none active:bg-amber-500/15"></button>
+      <button onclick="handleAction('correct')" aria-label="Correcto" class="w-full h-full focus:outline-none active:bg-emerald-500/15"></button>
+    </div>
+
+    <!-- Palabra Central -->
+    <div id="game-stage" class="relative z-20 pointer-events-none flex-1 flex flex-col items-center justify-center px-6 text-center transition-colors duration-200">
+      <span id="game-feedback-badge" class="hidden mb-4 px-5 py-1.5 rounded-full text-lg font-extrabold uppercase tracking-wider"></span>
+      <h2 id="game-word" class="font-display text-5xl sm:text-7xl md:text-8xl font-bold text-white leading-tight drop-shadow-lg">
+        ...
+      </h2>
+    </div>
+
+    <!-- Controles inferiores visibles -->
+    <div class="relative z-20 grid grid-cols-2 gap-3 p-4 bg-black/30 backdrop-blur-md">
+      <button onclick="handleAction('pass')" class="py-3.5 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-300 font-bold text-base active:scale-95 transition">
+        ⏭️ Pasar (←)
+      </button>
+      <button onclick="handleAction('correct')" class="py-3.5 rounded-2xl bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold text-base active:scale-95 transition">
+        ✅ ¡Correcto! (→)
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= PANTALLA DE RESULTADOS ================= -->
+  <div id="view-results" class="hidden fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-xl overflow-y-auto p-6">
+    <div class="max-w-lg mx-auto my-auto glass rounded-3xl p-6 sm:p-8 text-center space-y-6 animate-pop">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-widest text-fuchsia-300">¡Tiempo terminado!</p>
+        <h2 class="text-3xl font-bold text-white mt-1">Puntuación Final</h2>
+        <div id="res-score" class="font-display text-7xl font-bold text-amber-300 my-2">0</div>
+        <p id="res-summary" class="text-sm text-slate-400"></p>
+      </div>
+
+      <div id="res-list" class="max-h-64 overflow-y-auto space-y-2 text-left pr-1"></div>
+
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button onclick="closeResults()" class="py-3.5 rounded-2xl glass font-bold text-sm text-white hover:bg-white/10">
+          🏠 Inicio
+        </button>
+        <button onclick="replayDeck()" class="py-3.5 rounded-2xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 font-bold text-sm text-white shadow-lg">
+          🔄 Jugar de Nuevo
+        </button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // =========================================================================
+  // 1. CONFIGURACIÓN DE SUPABASE (URL LIMPIA + PUBLIC KEY)
+  // =========================================================================
+  const SUPABASE_URL = 'https://piacbbeqavzxpivjvcdy.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_RFv_v_E6M_5wvdyrOqxXRQ_jQfH1yiO';
+
+  const isSupabaseConfigured =
+    SUPABASE_URL.startsWith('https://') && SUPABASE_ANON_KEY.length > 20;
+
+  const supabaseClient = isSupabaseConfigured
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+  // =========================================================================
+  // 2. MAZOS BASE OFICIALES (SIEMPRE DISPONIBLES + AMPLIABLES POR LA COMUNIDAD)
+  // =========================================================================
+  const BASE_DECKS = [
+    {
+      id: 'base-fiesta',
+      titulo: 'Fiesta Total',
+      icono: '🎉',
+      color: '#ec4899',
+      autor: 'Oficial',
+      esBase: true,
+      palabras: [
+        'Karaoke', 'Piñata', 'Mariachi', 'Selfie grupal', 'DJ', 'Confeti',
+        'Hora loca', 'Brindis', 'Limbo', 'Fotomatón', 'Fuegos artificiales',
+        'Reggaetón clásico', 'Pastel de cumpleaños', 'Cotillón', 'Salsa casino',
+        'Micrófono', 'Bola de discoteca', 'Serpentina', 'Alfombra roja', 'Paparazzi'
+      ]
+    },
+    {
+      id: 'base-cine',
+      titulo: 'Cine y Series',
+      icono: '🎬',
+      color: '#8b5cf6',
+      autor: 'Oficial',
+      esBase: true,
+      palabras: [
+        'Titanic', 'Harry Potter', 'Stranger Things', 'El Rey León', 'Breaking Bad',
+        'Toy Story', 'La Casa de Papel', 'Jurassic Park', 'Spider-Man', 'Shrek',
+        'Star Wars', 'El Padrino', 'Friends', 'Avengers', 'Coco',
+        'Matrix', 'El Juego del Calamar', 'Piratas del Caribe', 'Forrest Gump', 'Batman'
+      ]
+    },
+    {
+      id: 'base-musica',
+      titulo: 'Música Latina y Pop',
+      icono: '🎤',
+      color: '#06b6d4',
+      autor: 'Oficial',
+      esBase: true,
+      palabras: [
+        'Shakira', 'Bad Bunny', 'Juanes', 'Karol G', 'Luis Miguel',
+        'Daddy Yankee', 'Rosalía', 'Marc Anthony', 'Celia Cruz', 'Chayanne',
+        'Ricardo Arjona', 'Selena Quintanilla', 'J Balvin', 'Rauw Alejandro', 'Maná',
+        'Soda Stereo', 'Carlos Vives', 'Romeo Santos', 'Aventura', 'Bizarrap'
+      ]
+    },
+    {
+      id: 'base-animales',
+      titulo: 'Animales y Naturaleza',
+      icono: '🦁',
+      color: '#10b981',
+      autor: 'Oficial',
+      esBase: true,
+      palabras: [
+        'Pingüino', 'Camaleón', 'Canguro', 'Flamingo', 'Perezoso',
+        'Pulpo', 'Jirafa', 'Tucán', 'Cocodrilo', 'Colibrí',
+        'Elefante', 'Murciélago', 'Delfín', 'Ornitorrinco', 'Koala',
+        'Tiburón martillo', 'Erizo', 'Pavo real', 'Castor', 'Panda gigante'
+      ]
+    },
+    {
+      id: 'base-mimica',
+      titulo: 'Acciones y Mímica',
+      icono: '🎭',
+      color: '#f59e0b',
+      autor: 'Oficial',
+      esBase: true,
+      palabras: [
+        'Cambiar un pañal', 'Caminar en la luna', 'Comer espagueti', 'Surfear una ola',
+        'Hacer malabares', 'Destapar un refresco agitado', 'Pisar un Lego descalzo',
+        'Hacer yoga', 'Pescar un tiburón', 'Inflar un globo gigante',
+        'Manejar moto', 'Bañar a un perro', 'Hacer pizza en el aire', 'Estornudar en silencio',
+        'Tomarse un café hirviendo', 'Buscar señal en el celular', 'Escalar el Everest', 'Bailar ballet'
+      ]
+    },
+    {
+      id: 'base-comida',
+      titulo: 'Comida y Antojos',
+      icono: '🍕',
+      color: '#ef4444',
+      autor: 'Oficial',
+      esBase: true,
+      palabras: [
+        'Pizza pepperoni', 'Tacos al pastor', 'Sushi', 'Hamburguesa doble', 'Arepa',
+        'Empanada', 'Ceviche', 'Paella', 'Churros con chocolate', 'Helado de pistacho',
+        'Guacamole', 'Lasagna', 'Croissant', 'Ramen', 'Perro caliente',
+        'Papas fritas', 'Donas glaseadas', 'Tiramisú', 'Nachos con queso', 'Waffles'
+      ]
+    }
+  ];
+
+  // =========================================================================
+  // 3. ESTADO DE LA APLICACIÓN
+  // =========================================================================
+  let communityDecks = [];
+  let extraWords = [];
+  let baseStats = {};
+  let roundDuration = 60;
+  let selectedEmoji = '🎲';
+  let selectedColor = '#ec4899';
+
+  let activeDeck = null;
+  let deckQueue = [];
+  let currentWord = '';
+  let score = 0;
+  let roundLog = [];
+  let timeLeft = 60;
+  let timerInterval = null;
+  let gameActive = false;
+  let tiltCooldown = false;
+
+  const EMOJIS = ['🎲', '🔥', '🌎', '⚽', '🎮', '🍔', '🎬', '🎵', '🚀', '🧠', '👑', '🐶'];
+  const COLORS = ['#ec4899', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#6366f1'];
+
+  // =========================================================================
+  // 4. AUDIO SINTETIZADO (WEB AUDIO API)
+  // =========================================================================
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  function playTone(freq, type = 'sine', duration = 0.15, vol = 0.2) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  const sfx = {
+    tick: () => playTone(600, 'sine', 0.08, 0.12),
+    go: () => { playTone(523, 'triangle', 0.12, 0.25); setTimeout(() => playTone(784, 'triangle', 0.25, 0.25), 100); },
+    correct: () => { playTone(587, 'sine', 0.1, 0.25); setTimeout(() => playTone(880, 'sine', 0.22, 0.3), 90); },
+    pass: () => { playTone(340, 'sawtooth', 0.12, 0.15); setTimeout(() => playTone(260, 'sawtooth', 0.2, 0.15), 90); },
+    end: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.25, 0.22), i * 110)); }
+  };
+
+  // =========================================================================
+  // 5. CONEXIÓN Y TIEMPO REAL CON SUPABASE
+  // =========================================================================
+  async function initData() {
+    const dot = document.getElementById('live-dot');
+    const status = document.getElementById('live-status');
+
+    if (!isSupabaseConfigured) {
+      dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      status.textContent = 'Modo Local (Agrega tu URL y Key de Supabase)';
+      renderAll();
+      return;
+    }
+
+    try {
+      await fetchAllSupabaseData();
+      dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+      status.textContent = 'En vivo · Supabase conectado';
+
+      supabaseClient
+        .channel('adivina-ya-realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'mazos' }, fetchAllSupabaseData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'palabras' }, fetchAllSupabaseData)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'estadisticas_base' }, fetchAllSupabaseData)
+        .subscribe();
+    } catch (err) {
+      console.error(err);
+      dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+      status.textContent = 'Error de conexión con Supabase (¿ejecutaste el SQL?)';
+      renderAll();
+    }
+  }
+
+  async function fetchAllSupabaseData() {
+    const [mazosRes, palabrasRes, statsRes] = await Promise.all([
+      supabaseClient.from('mazos').select('*').order('created_at', { ascending: false }),
+      supabaseClient.from('palabras').select('*').order('created_at', { ascending: true }),
+      supabaseClient.from('estadisticas_base').select('*')
+    ]);
+
+    if (mazosRes.error) throw mazosRes.error;
+    if (palabrasRes.error) throw palabrasRes.error;
+    if (statsRes.error) throw statsRes.error;
+
+    if (mazosRes.data) communityDecks = mazosRes.data;
+    if (palabrasRes.data) extraWords = palabrasRes.data;
+    if (statsRes.data) {
+      baseStats = {};
+      statsRes.data.forEach(s => { baseStats[s.mazo_id] = s.partidas_jugadas; });
+    }
+    renderAll();
+  }
+
+  function getMergedDecks() {
+    const baseMerged = BASE_DECKS.map(deck => {
+      const added = extraWords.filter(w => w.mazo_id === deck.id);
+      const allWords = Array.from(new Set([...deck.palabras, ...added.map(w => w.texto)]));
+      return {
+        ...deck,
+        palabras: allWords,
+        extraItems: added,
+        partidas_jugadas: baseStats[deck.id] || 0
+      };
+    });
+
+    const commMerged = communityDecks.map(deck => {
+      const added = extraWords.filter(w => w.mazo_id === deck.id);
+      const allWords = Array.from(new Set(added.map(w => w.texto)));
+      return {
+        id: deck.id,
+        titulo: deck.titulo,
+        icono: deck.icono,
+        color: deck.color,
+        autor: deck.autor || 'Anónimo',
+        esBase: false,
+        palabras: allWords,
+        extraItems: added,
+        partidas_jugadas: deck.partidas_jugadas || 0
+      };
+    });
+
+    return [...commMerged, ...baseMerged];
+  }
+
+  // =========================================================================
+  // 6. RENDERIZADO DE INTERFAZ
+  // =========================================================================
+  function renderAll() {
+    renderDecksGrid();
+    renderExploreSelector();
+  }
+
+  function renderDecksGrid() {
+    const query = document.getElementById('search-decks').value.toLowerCase().trim();
+    const grid = document.getElementById('decks-grid');
+    const decks = getMergedDecks().filter(d =>
+      d.titulo.toLowerCase().includes(query) ||
+      d.autor.toLowerCase().includes(query)
+    );
+
+    grid.innerHTML = decks.map(deck => `
+      <div onclick="prepareGame('${deck.id}')" class="card-glow cursor-pointer glass rounded-3xl p-5 flex flex-col justify-between relative overflow-hidden group">
+        <div class="absolute -right-6 -top-6 w-24 h-24 rounded-full opacity-20 blur-xl transition group-hover:opacity-40" style="background:${deck.color}"></div>
+        <div>
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <span class="text-4xl">${deck.icono}</span>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${deck.esBase ? 'bg-indigo-500/20 text-indigo-300' : 'bg-fuchsia-500/20 text-fuchsia-300'}">
+              ${deck.esBase ? 'Oficial' : 'Comunidad'}
+            </span>
+          </div>
+          <h3 class="text-xl font-bold text-white leading-snug">${escapeHtml(deck.titulo)}</h3>
+          <p class="text-xs text-slate-400 mt-1">Por ${escapeHtml(deck.autor)}</p>
+        </div>
+
+        <div class="flex items-center justify-between mt-5 pt-3 border-t border-white/10 text-xs text-slate-300 font-semibold">
+          <span>📝 ${deck.palabras.length} palabras</span>
+          <span>🔥 ${deck.partidas_jugadas} partidas</span>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function renderExploreSelector() {
+    const select = document.getElementById('explore-deck-select');
+    const prevVal = select.value;
+    const decks = getMergedDecks();
+    select.innerHTML = decks.map(d => `<option value="${d.id}">${d.icono} ${escapeHtml(d.titulo)} (${d.palabras.length})</option>`).join('');
+    if (prevVal && decks.some(d => d.id === prevVal)) select.value = prevVal;
+    renderExploreDetail();
+  }
+
+  function renderExploreDetail() {
+    const id = document.getElementById('explore-deck-select').value;
+    const deck = getMergedDecks().find(d => d.id === id);
+    const box = document.getElementById('explore-deck-detail');
+    if (!deck) return;
+
+    box.innerHTML = `
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+        <div class="flex items-center gap-3">
+          <span class="text-4xl">${deck.icono}</span>
+          <div>
+            <h3 class="text-2xl font-bold text-white">${escapeHtml(deck.titulo)}</h3>
+            <p class="text-xs text-slate-400">Creado por ${escapeHtml(deck.autor)} · ${deck.palabras.length} palabras totales</p>
+          </div>
+        </div>
+        <button onclick="prepareGame('${deck.id}')" class="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 font-bold text-sm text-white shadow">
+          ▶️ Jugar este mazo
+        </button>
+      </div>
+
+      <form onsubmit="addWordToDeck(event, '${deck.id}')" class="flex flex-col sm:flex-row gap-2.5">
+        <input id="new-word-input" required maxlength="45" placeholder="Escribe una nueva palabra o frase..." class="flex-1 bg-slate-900/80 border border-white/15 rounded-2xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-fuchsia-400" />
+        <input id="new-word-author" maxlength="20" placeholder="Tu apodo (opcional)" class="sm:w-44 bg-slate-900/80 border border-white/15 rounded-2xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-fuchsia-400" />
+        <button type="submit" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm text-white transition">
+          + Agregar
+        </button>
+      </form>
+
+      <div>
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Palabras actuales en el mazo:</p>
+        <div class="flex flex-wrap gap-2">
+          ${deck.palabras.map(word => {
+            const extraObj = deck.extraItems.find(item => item.texto === word);
+            return `
+              <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-200">
+                ${escapeHtml(word)}
+                ${extraObj ? `<button onclick="deleteWord('${extraObj.id}')" title="Eliminar aporte" class="text-rose-400 hover:text-rose-300 text-xs font-bold">✕</button>` : ''}
+              </span>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // 7. ACCIONES DE COMUNIDAD (CREAR MAZO, AGREGAR Y BORRAR PALABRAS)
+  // =========================================================================
+  document.getElementById('create-deck-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = document.getElementById('new-deck-title').value.trim();
+    const author = document.getElementById('new-deck-author').value.trim() || 'Anónimo';
+    const rawWords = document.getElementById('new-deck-words').value;
+    const words = Array.from(new Set(
+      rawWords.split(/[\n,]+/).map(w => w.trim()).filter(Boolean)
+    ));
+
+    if (words.length < 5) {
+      showToast('⚠️', 'Agrega al menos 5 palabras diferentes');
+      return;
+    }
+
+    const btn = document.getElementById('btn-submit-deck');
+    btn.disabled = true;
+    btn.textContent = 'Publicando...';
+
+    try {
+      const { data: newMazo, error: mazoErr } = await supabaseClient
+        .from('mazos')
+        .insert([{ titulo: title, icono: selectedEmoji, color: selectedColor, autor: author }])
+        .select()
+        .single();
+
+      if (mazoErr) throw mazoErr;
+
+      const rows = words.map(texto => ({ mazo_id: newMazo.id, texto, autor: author }));
+      const { error: wordsErr } = await supabaseClient.from('palabras').insert(rows);
+      if (wordsErr) throw wordsErr;
+
+      await fetchAllSupabaseData();
+      e.target.reset();
+      showToast('🎉', `¡Mazo "${title}" publicado para todos!`);
+      switchTab('play');
+    } catch (err) {
+      console.error(err);
+      showToast('❌', 'Error al publicar (revisa haber corrido el SQL)');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🚀 Publicar Mazo para Todos';
+    }
+  });
+
+  async function addWordToDeck(e, deckId) {
+    e.preventDefault();
+    const input = document.getElementById('new-word-input');
+    const authorInput = document.getElementById('new-word-author');
+    const texto = input.value.trim();
+    const autor = authorInput.value.trim() || 'Comunidad';
+    if (!texto) return;
+
+    const deck = getMergedDecks().find(d => d.id === deckId);
+    if (deck && deck.palabras.some(w => w.toLowerCase() === texto.toLowerCase())) {
+      showToast('⚠️', 'Esa palabra ya existe en este mazo');
+      return;
+    }
+
+    try {
+      const { error } = await supabaseClient.from('palabras').insert([{ mazo_id: deckId, texto, autor }]);
+      if (error) throw error;
+      await fetchAllSupabaseData();
+      input.value = '';
+      showToast('✅', `"${texto}" agregada al mazo`);
+    } catch (err) {
+      console.error(err);
+      showToast('❌', 'No se pudo agregar la palabra');
+    }
+  }
+
+  async function deleteWord(wordId) {
+    try {
+      const { error } = await supabaseClient.from('palabras').delete().eq('id', wordId);
+      if (error) throw error;
+      await fetchAllSupabaseData();
+      showToast('🗑️', 'Palabra eliminada');
+    } catch (err) {
+      console.error(err);
+      showToast('❌', 'Error al eliminar');
+    }
+  }
+
+  // =========================================================================
+  // 8. LÓGICA DEL JUEGO Y SENSORES DE INCLINACIÓN
+  // =========================================================================
+  async function prepareGame(deckId) {
+    const deck = getMergedDecks().find(d => d.id === deckId);
+    if (!deck || deck.palabras.length === 0) {
+      showToast('⚠️', 'Este mazo aún no tiene palabras');
+      return;
+    }
+
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try { await DeviceOrientationEvent.requestPermission(); } catch (_) {}
+    }
+
+    activeDeck = deck;
+    deckQueue = [...deck.palabras].sort(() => Math.random() - 0.5);
+    score = 0;
+    roundLog = [];
+    timeLeft = roundDuration;
+
+    document.getElementById('cd-deck-name').textContent = `${deck.icono} ${deck.titulo}`;
+    document.getElementById('view-countdown').classList.remove('hidden');
+
+    let count = 3;
+    const cdNum = document.getElementById('cd-number');
+    cdNum.textContent = count;
+    sfx.tick();
+
+    const cdInt = setInterval(() => {
+      count--;
+      if (count > 0) {
+        cdNum.textContent = count;
+        cdNum.classList.remove('animate-pop');
+        void cdNum.offsetWidth;
+        cdNum.classList.add('animate-pop');
+        sfx.tick();
+      } else {
+        clearInterval(cdInt);
+        document.getElementById('view-countdown').classList.add('hidden');
+        startGame();
+      }
+    }, 900);
+  }
+
+  function startGame() {
+    gameActive = true;
+    tiltCooldown = false;
+    document.getElementById('game-score').textContent = '0';
+    const timerEl = document.getElementById('game-timer');
+    timerEl.textContent = timeLeft;
+    timerEl.classList.remove('urgent-timer');
+
+    document.getElementById('view-game').classList.remove('hidden');
+    sfx.go();
+    nextWord();
+
+    timerInterval = setInterval(() => {
+      timeLeft--;
+      timerEl.textContent = timeLeft;
+      if (timeLeft <= 10 && timeLeft > 0) {
+        timerEl.classList.add('urgent-timer');
+        sfx.tick();
+      }
+      if (timeLeft <= 0) finishGame();
+    }, 1000);
+  }
+
+  function nextWord() {
+    if (deckQueue.length === 0) {
+      deckQueue = [...activeDeck.palabras].sort(() => Math.random() - 0.5);
+    }
+    currentWord = deckQueue.pop();
+    const wordEl = document.getElementById('game-word');
+    wordEl.textContent = currentWord;
+    wordEl.classList.remove('animate-pop');
+    void wordEl.offsetWidth;
+    wordEl.classList.add('animate-pop');
+  }
+
+  function handleAction(type) {
+    if (!gameActive || tiltCooldown) return;
+    tiltCooldown = true;
+
+    const stage = document.getElementById('game-stage');
+    const badge = document.getElementById('game-feedback-badge');
+
+    if (type === 'correct') {
+      score++;
+      document.getElementById('game-score').textContent = score;
+      roundLog.push({ word: currentWord, ok: true });
+      sfx.correct();
+      stage.classList.add('bg-emerald-600/40');
+      badge.textContent = '¡CORRECTO! +1';
+      badge.className = 'mb-4 px-5 py-1.5 rounded-full text-lg font-extrabold uppercase tracking-wider bg-emerald-500 text-slate-950 animate-pop';
+    } else {
+      roundLog.push({ word: currentWord, ok: false });
+      sfx.pass();
+      stage.classList.add('bg-amber-600/40');
+      badge.textContent = 'PASADA';
+      badge.className = 'mb-4 px-5 py-1.5 rounded-full text-lg font-extrabold uppercase tracking-wider bg-amber-400 text-slate-950 animate-pop';
+    }
+
+    setTimeout(() => {
+      stage.classList.remove('bg-emerald-600/40', 'bg-amber-600/40');
+      badge.classList.add('hidden');
+      if (gameActive) {
+        nextWord();
+        tiltCooldown = false;
+      }
+    }, 450);
+  }
+
+  function abortGame() {
+    gameActive = false;
+    clearInterval(timerInterval);
+    document.getElementById('view-game').classList.add('hidden');
+  }
+
+  async function finishGame() {
+    gameActive = false;
+    clearInterval(timerInterval);
+    sfx.end();
+    document.getElementById('view-game').classList.add('hidden');
+
+    document.getElementById('res-score').textContent = score;
+    document.getElementById('res-summary').textContent = `${score} aciertos de ${roundLog.length} palabras en ${activeDeck.titulo}`;
+
+    document.getElementById('res-list').innerHTML = roundLog.map(item => `
+      <div class="flex items-center justify-between px-4 py-2.5 rounded-2xl ${item.ok ? 'bg-emerald-500/15 border border-emerald-400/30 text-emerald-200' : 'bg-amber-500/10 border border-amber-400/20 text-amber-200'}">
+        <span class="font-semibold text-sm">${escapeHtml(item.word)}</span>
+        <span class="text-xs font-bold uppercase">${item.ok ? '✓ Acierto' : '⏭ Pasada'}</span>
+      </div>
+    `).join('');
+
+    document.getElementById('view-results').classList.remove('hidden');
+
+    if (activeDeck) {
+      try {
+        if (activeDeck.esBase) {
+          const nextCount = (baseStats[activeDeck.id] || 0) + 1;
+          await supabaseClient.from('estadisticas_base').upsert({ mazo_id: activeDeck.id, partidas_jugadas: nextCount });
+        } else {
+          const nextCount = (activeDeck.partidas_jugadas || 0) + 1;
+          await supabaseClient.from('mazos').update({ partidas_jugadas: nextCount }).eq('id', activeDeck.id);
+        }
+        fetchAllSupabaseData();
+      } catch (e) { console.error(e); }
+    }
+  }
+
+  function closeResults() {
+    document.getElementById('view-results').classList.add('hidden');
+  }
+
+  function replayDeck() {
+    closeResults();
+    if (activeDeck) prepareGame(activeDeck.id);
+  }
+
+  window.addEventListener('deviceorientation', (e) => {
+    if (!gameActive || tiltCooldown || e.gamma === null) return;
+    const absGamma = Math.abs(e.gamma);
+    if (absGamma < 42) {
+      if (e.beta > 45 || e.beta < -45) return;
+      if (e.gamma > 0 && e.gamma < 42) handleAction('correct');
+      else if (e.gamma < 0 && e.gamma > -42) handleAction('pass');
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!gameActive) return;
+    if (e.key === 'ArrowRight' || e.key === 'Enter') handleAction('correct');
+    if (e.key === 'ArrowLeft' || e.key === ' ') handleAction('pass');
+  });
+
+  // =========================================================================
+  // 9. UTILIDADES UI
+  // =========================================================================
+  function switchTab(tab) {
+    ['play', 'explore', 'create'].forEach(t => {
+      document.getElementById(`section-${t}`).classList.toggle('hidden', t !== tab);
+      const btn = document.getElementById(`tab-${t}`);
+      btn.className = t === tab
+        ? 'nav-tab px-4 py-2.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-fuchsia-600 to-indigo-600 text-white shadow-lg shadow-fuchsia-950/50'
+        : 'nav-tab px-4 py-2.5 rounded-2xl font-bold text-sm glass text-slate-300 hover:text-white';
+    });
+  }
+
+  function showToast(icon, msg) {
+    const toast = document.getElementById('toast');
+    document.getElementById('toast-icon').textContent = icon;
+    document.getElementById('toast-msg').textContent = msg;
+    toast.classList.remove('opacity-0');
+    setTimeout(() => toast.classList.add('opacity-0'), 2800);
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  document.querySelectorAll('.dur-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      roundDuration = Number(btn.dataset.sec);
+      document.querySelectorAll('.dur-btn').forEach(b => {
+        b.className = b === btn
+          ? 'dur-btn px-3 py-1 rounded-xl text-sm font-bold bg-fuchsia-600 text-white shadow'
+          : 'dur-btn px-3 py-1 rounded-xl text-sm font-bold text-slate-300 hover:bg-white/10';
+      });
+    });
+  });
+
+  document.getElementById('emoji-picker').innerHTML = EMOJIS.map(em => `
+    <button type="button" onclick="selectEmoji('${em}', this)" class="emoji-opt w-9 h-9 rounded-xl text-lg flex items-center justify-center ${em === selectedEmoji ? 'bg-fuchsia-600 ring-2 ring-white' : 'bg-white/10 hover:bg-white/20'}">${em}</button>
+  `).join('');
+
+  function selectEmoji(em, el) {
+    selectedEmoji = em;
+    document.querySelectorAll('.emoji-opt').forEach(b => b.className = 'emoji-opt w-9 h-9 rounded-xl text-lg flex items-center justify-center bg-white/10 hover:bg-white/20');
+    el.className = 'emoji-opt w-9 h-9 rounded-xl text-lg flex items-center justify-center bg-fuchsia-600 ring-2 ring-white';
+  }
+
+  document.getElementById('color-picker').innerHTML = COLORS.map(c => `
+    <button type="button" onclick="selectColor('${c}', this)" style="background:${c}" class="color-opt w-7 h-7 rounded-full ${c === selectedColor ? 'ring-2 ring-white scale-110' : 'opacity-75 hover:opacity-100'}"></button>
+  `).join('');
+
+  function selectColor(c, el) {
+    selectedColor = c;
+    document.querySelectorAll('.color-opt').forEach(b => b.className = 'color-opt w-7 h-7 rounded-full opacity-75 hover:opacity-100');
+    el.className = 'color-opt w-7 h-7 rounded-full ring-2 ring-white scale-110';
+  }
+
+  document.getElementById('search-decks').addEventListener('input', renderDecksGrid);
+  document.getElementById('explore-deck-select').addEventListener('change', renderExploreDetail);
+
+  initData();
+</script>
+</body>
+</html>
